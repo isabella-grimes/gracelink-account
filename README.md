@@ -67,14 +67,14 @@ nano .env                     # set PLATFORM_DOMAIN, LETSENCRYPT_EMAIL and SUPPO
 ./scripts/install.sh          # builds the image (10-20 min) and starts everything
 ```
 
-For faster installs, let GitHub build the image. The workflow in `.github/workflows/build-image.yml` publishes it to `ghcr.io/<owner>/grace-accounts`. Then set in `.env`:
+For faster installs, use the image GitHub builds (every Sunday and whenever the travel app changes; the workflow is in the private `grace-accounts` repository). Set in `.env`:
 
 ```
-GRACE_IMAGE=ghcr.io/isabella-grimes/grace-accounts
+GRACE_IMAGE=ghcr.io/isabella-grimes/graceerp
 PULL_POLICY=always
 ```
 
-The image also contains GraceERP Travel (app `grace_travel`, from the public repository `isabella-grimes/grace-accounts`). If the `grace-accounts` package is private, run `docker login ghcr.io` on the server once (see [DEPLOY.md](DEPLOY.md)). A private app repository can be built too: mark it `"private": true` in `apps.json` and set the `GRACE_REPO_TOKEN` secret (or `.env` for `build.sh`).
+The image contains GraceERP Travel (app `grace_travel`, from the private repository `isabella-grimes/grace-accounts`), so the image is private: run `docker login ghcr.io` on the server once (see [DEPLOY.md](DEPLOY.md)). Building on the server (`build.sh`) needs `GRACE_REPO_TOKEN` in `.env`.
 
 ## 3. Run the business
 
@@ -111,7 +111,7 @@ Travel agencies get the travel back office as well: air tickets, refunds and voi
 - **Then, in the tenant:** *Travel Settings > Set Up Company*: *Create Suggested Accounts*, *Set Up Default VAT* (choose the VAT account), then *Check Setup* until it says *Ready to issue tickets*.
 - **ZATCA:** business customers need their VAT number in *VAT Registration Number* and a complete address (building number, district, postal code). Tickets stop before posting otherwise.
 - **AI (optional):** put one Anthropic key in `.env` as `ANTHROPIC_API_KEY`; `update.sh`, `new-tenant.sh --travel` and `enable-travel.sh` share it with every tenant. Each tenant's administrator turns AI on and sets its limits in *Grace AI Settings*.
-- **Updates:** the image picks up the travel app's `main` branch when it's built (weekly, or *Actions > Build image > Run workflow*). Then `./scripts/update.sh`.
+- **Updates:** the image picks up the travel app's `main` branch when it's built (weekly, on every change to it, or by hand). Then `./scripts/update.sh`.
 
 ## 4. Plans
 

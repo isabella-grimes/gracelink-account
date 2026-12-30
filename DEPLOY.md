@@ -7,16 +7,14 @@ You need:
 - DNS: `A erp.gracelinkgroup.com` and `A *.erp.gracelinkgroup.com` → the server IP;
 - outbound internet from the server to `github.com`, `ghcr.io`, `pypi.org`, `gw-fatoora.zatca.gov.sa` and, for AI, `api.anthropic.com`.
 
-## 0. GitHub: build the image (once, then weekly by itself)
+## 0. GitHub: the image
 
-The travel app's code repository (`isabella-grimes/grace-accounts`; not to be confused with the `grace-accounts` image package) is public, so the build needs no token.
+The travel app's code repository (`isabella-grimes/grace-accounts`) is private, so the image that contains it is private too: **`ghcr.io/isabella-grimes/graceerp`**.
 
-1. **Build the image:** *GitHub* → `gracelink-account` → *Actions* → *Build image* → *Run workflow*, branch `platform`. It takes 15–25 minutes and publishes `ghcr.io/isabella-grimes/grace-accounts:16`. It also rebuilds every Sunday by itself.
-2. **Is the image public or private?** *GitHub* → your avatar → *Your profile* → *Packages* → `grace-accounts`.
-   - **Public:** the server pulls it without logging in.
-   - **Private:** the server logs in once. Create a classic token (*Settings* → *Developer settings* → *Personal access tokens* → *Tokens (classic)*) with only the **`read:packages`** scope. GitHub's registry accepts only classic tokens. You'll use it in step A3/B2.
+1. **It builds by itself:** every Sunday, and whenever the travel app changes. To build now: *GitHub* → `grace-accounts` → *Actions* → *Build image* → *Run workflow* (about 10 minutes).
+2. **A token for the server to pull it** (once): *GitHub* → *Settings* → *Developer settings* → *Personal access tokens* → *Tokens (classic)* → only the **`read:packages`** scope. GitHub's registry accepts only classic tokens. You'll use it in step A3/B2.
 
-If you ever make the travel repository private again: mark it `"private": true` in `apps.json`, add a read-only token as the Actions secret `GRACE_REPO_TOKEN` (or in `.env` for `build.sh`), and make the image private too. The build uses the token only to clone; it never reaches the image.
+The older image `ghcr.io/isabella-grimes/grace-accounts` is no longer updated.
 
 ## A. Fresh server
 
@@ -40,15 +38,15 @@ cd /opt/grace-platform
 PLATFORM_DOMAIN=erp.gracelinkgroup.com
 LETSENCRYPT_EMAIL=<your email>
 SUPPORT_URL=<your WhatsApp link or mailto:>
-GRACE_IMAGE=ghcr.io/isabella-grimes/grace-accounts
+GRACE_IMAGE=ghcr.io/isabella-grimes/graceerp
 PULL_POLICY=always
 ANTHROPIC_API_KEY=<optional: the GraceLink key for Ask GRACE>
 ```
-If the image is private (step 0.2), log in to the registry once, with the classic token as the password:
+Log in to the registry once, with the classic token (step 0.2) as the password:
 ```bash
 docker login ghcr.io -u isabella-grimes
 ```
-*(Building on the server instead of GitHub: leave `GRACE_IMAGE=grace-accounts` and `PULL_POLICY=missing`. Then A4 builds the image here, in 10–20 minutes.)*
+*(Building on the server instead of GitHub: leave `GRACE_IMAGE=grace-accounts` and `PULL_POLICY=missing`, and set `GRACE_REPO_TOKEN` (see `.env.example`). Then A4 builds the image here, in 10–20 minutes.)*
 
 **A4. Start**
 ```bash
@@ -73,12 +71,17 @@ cd /opt/grace-platform
 git pull                          # branch platform
 ```
 
-**B2. Settings**: `nano .env`, add:
+**B2. Settings**: `nano .env`
 ```
+GRACE_IMAGE=ghcr.io/isabella-grimes/graceerp
+PULL_POLICY=always
 ANTHROPIC_API_KEY=<optional>
 ```
-- **If you pull from GitHub** (`GRACE_IMAGE=ghcr.io/...`): do step 0. If the image is private, run `docker login ghcr.io -u isabella-grimes` (classic `read:packages` token).
-- **If you build on the server** (`GRACE_IMAGE=grace-accounts`): nothing to add.
+Then log in once, with the classic token (step 0.2) as the password:
+```bash
+docker login ghcr.io -u isabella-grimes
+```
+*(To build on the server instead: `GRACE_IMAGE=grace-accounts`, `PULL_POLICY=missing`, and `GRACE_REPO_TOKEN`, see `.env.example`.)*
 
 `.env.example` now defaults to `erp.gracelinkgroup.com`. Changing `PLATFORM_DOMAIN` in your `.env` only names **new** tenants; existing ones keep their address.
 
@@ -119,7 +122,8 @@ It prints the URL (`https://skyways.erp.gracelinkgroup.com`) and the owner's pas
 
 ## Keeping it up to date
 
-- **New travel or accounting features:** the image is rebuilt every Sunday. For a release in between: *GitHub* → *Actions* → *Build image* → *Run workflow*.
+- **New travel or accounting features:** the image is rebuilt every Sunday and whenever the travel app changes. To rebuild now: *GitHub* → `grace-accounts` → *Actions* → *Build image* → *Run workflow*.
+- **ERPNext and ZATCA updates:** the image uses your copies (`gracelink-account` branch `version-16`, `ksa_compliance`). Press *Sync fork* on each to take the latest version, after the travel app's CI passes with it (*Actions* → *CI* → *Run workflow*, which can test the originals first).
 - **Then on the server:** `./scripts/update.sh`.
 
 ## Rolling back
@@ -138,11 +142,11 @@ It prints the URL (`https://skyways.erp.gracelinkgroup.com`) and the owner's pas
 
 | Symptom | Fix |
 |---|---|
-| Build fails: *"…grace-accounts is a private repository. Set GRACE_REPO_TOKEN…"* | The travel repository is marked private in `apps.json`: add the token (see the end of step 0), or remove the mark if the repository is public. |
+| Build fails: *"…grace-accounts is a private repository. Set GRACE_REPO_TOKEN…"* | Building on the server needs `GRACE_REPO_TOKEN` in `.env` (see `.env.example`), or pull the ready image instead (step B2). |
 | Build fails: *"No such file or directory: …/apps/G/setup.py"*, or *"bench can't install a repository whose name contains a dot"* | An app's repository name has a dot (bench cuts the name there). Rename the repository and update `apps.json`. |
-| Build fails cloning `isabella-grimes/grace-accounts` (*Authentication failed* / *not found*) | The repository was made private again: see the end of step 0. |
+| Build fails cloning `isabella-grimes/grace-accounts` (*Authentication failed* / *not found*) | `GRACE_REPO_TOKEN` has expired or can't read the repository: make a new one. |
 | `dc pull` / `install.sh`: *denied* or *unauthorized* from ghcr.io | `docker login ghcr.io -u isabella-grimes` with a classic token with `read:packages`. |
-| `new-tenant.sh --travel`: *This image has no grace_travel* | The image predates the travel app: rebuild (step 0.3), then `./scripts/update.sh`. |
+| `new-tenant.sh --travel`: *This image has no grace_travel* | The image predates the travel app: rebuild (step 0.1), then `./scripts/update.sh`. |
 | A ticket stops: *ZATCA clears standard invoices only with the customer's full address* | Complete the customer's default address (C2.4). |
 | ZATCA Integration Log: *Could not find a suitable TLS CA certificate bundle* | The containers can't reach the internet with valid certificates: check the server's outbound HTTPS. |
 | Invoice validation: *Curve not supported: secp256k1* | The CLI runs on a Java newer than 11: run *Setup ZATCA CLI* (Automatic) again and clear *Java Home*. |

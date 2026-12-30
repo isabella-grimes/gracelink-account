@@ -13,7 +13,8 @@
   },
   {
     "url": "https://github.com/isabella-grimes/grace-accounts",
-    "branch": "main"
+    "branch": "main",
+    "private": true
   },
   {
     "url": "https://github.com/isabella-grimes/gracelink-account",
